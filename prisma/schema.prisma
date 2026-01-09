@@ -1,0 +1,134 @@
+// Prisma Schema - 在线考试系统
+// 数据库模型定义
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// 用户角色枚举
+enum Role {
+  ADMIN
+  TEACHER
+  STUDENT
+}
+
+// 考试提交状态枚举
+enum SubmissionStatus {
+  IN_PROGRESS
+  SUBMITTED
+  GRADED
+}
+
+// 题目类型枚举
+enum QuestionType {
+  SINGLE_CHOICE
+  TRUE_FALSE
+}
+
+// 用户表
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  name      String
+  role      Role     @default(STUDENT)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  // 关系
+  exams       Exam[]           @relation("TeacherExams")
+  submissions ExamSubmission[]
+
+  @@map("users")
+}
+
+// 试卷表
+model Exam {
+  id               String    @id @default(cuid())
+  title            String
+  description      String?
+  timeLimitMinutes Int?      // 考试时长（分钟），null 表示不限时
+  isTimed          Boolean   @default(false)
+  startTime        DateTime? // 考试开始时间
+  endTime          DateTime? // 考试结束时间
+  isPublished      Boolean   @default(false)
+  totalScore       Int       @default(0)
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @updatedAt
+
+  // 关系
+  teacherId   String
+  teacher     User             @relation("TeacherExams", fields: [teacherId], references: [id])
+  questions   Question[]
+  submissions ExamSubmission[]
+
+  @@map("exams")
+}
+
+// 题目表
+model Question {
+  id            String       @id @default(cuid())
+  type          QuestionType
+  content       String       // 纯文本内容
+  contentHtml   String?      // HTML 格式内容（包含图片标签）
+  images        Json?        // 图片数组，存储 base64 数据
+  options       Json?        // 选项数组，如 ["A. 选项A", "B. 选项B", "C. 选项C", "D. 选项D"]
+  optionsHtml   Json?        // 选项 HTML 数组（可能包含图片）
+  correctAnswer String       // 正确答案，如 "A" 或 "√" / "×"
+  orderNum      Int          // 题目顺序
+  score         Int          @default(1) // 题目分值
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+
+  // 关系
+  examId  String
+  exam    Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  answers Answer[]
+
+  @@map("questions")
+}
+
+// 考试提交记录表
+model ExamSubmission {
+  id         String           @id @default(cuid())
+  startTime  DateTime         @default(now())
+  submitTime DateTime?
+  totalScore Int?
+  status     SubmissionStatus @default(IN_PROGRESS)
+  createdAt  DateTime         @default(now())
+  updatedAt  DateTime         @updatedAt
+
+  // 关系
+  examId    String
+  exam      Exam     @relation(fields: [examId], references: [id], onDelete: Cascade)
+  studentId String
+  student   User     @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  answers   Answer[]
+
+  @@unique([examId, studentId]) // 一个学生对一场考试只能有一次提交
+  @@map("exam_submissions")
+}
+
+// 答题记录表
+model Answer {
+  id            String   @id @default(cuid())
+  studentAnswer String?  // 学生的答案
+  isCorrect     Boolean?
+  scoreEarned   Int?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  // 关系
+  submissionId String
+  submission   ExamSubmission @relation(fields: [submissionId], references: [id], onDelete: Cascade)
+  questionId   String
+  question     Question       @relation(fields: [questionId], references: [id], onDelete: Cascade)
+
+  @@unique([submissionId, questionId]) // 一次提交中每道题只有一个答案
+  @@map("answers")
+}
